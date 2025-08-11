@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Fitness Data Visualizer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/3.7.1/chart.min.js"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        #map {
+            height: 500px;
+            width: 100%;
+        }
+    </style>
+</head>
+<body class="bg-gray-900 text-white">
+    <div class="container mx-auto p-4">
+        <header class="text-center mb-8">
+            <h1 class="text-4xl font-bold text-cyan-400">Fitness Data Visualizer</h1>
+            <p class="text-gray-400">Analyze your heart rate, speed, and power output.</p>
+        </header>
+
+        <div class="bg-gray-800 p-6 rounded-lg shadow-lg mb-8">
+            <h2 class="text-2xl font-semibold mb-4 text-cyan-300">1. Upload Your Workout</h2>
+            <div class="flex flex-col md:flex-row items-center space-y-4 md:space-y-0 md:space-x-4">
+                <input type="file" id="fileInput" class="block w-full text-sm text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-full file:border-0 file:text-sm file:font-semibold file:bg-cyan-500 file:text-white hover:file:bg-cyan-600"/>
+            </div>
+        </div>
+        
+        <div class="bg-gray-800 p-6 rounded-lg shadow-lg mb-8">
+            <h2 class="text-2xl font-semibold mb-4 text-cyan-300">2. Set Physical Parameters</h2>
+            <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
+                <div>
+                    <label for="userWeight" class="block text-sm font-medium text-gray-300">Your Weight (kg)</label>
+                    <input type="number" id="userWeight" value="105" class="mt-1 block w-full bg-gray-700 border-gray-600 rounded-md shadow-sm py-2 px-3 text-white focus:outline-none focus:ring-cyan-500 focus:border-cyan-500">
+                </div>
+                <div>
+                    <label for="bikeWeight" class="block text-sm font-medium text-gray-300">Bike Weight (kg)</label>
+                    <input type="number" id="bikeWeight" value="10" class="mt-1 block w-full bg-gray-700 border-gray-600 rounded-md shadow-sm py-2 px-3 text-white focus:outline-none focus:ring-cyan-500 focus:border-cyan-500">
+                </div>
+                <div>
+                    <label for="crr" class="block text-sm font-medium text-gray-300">Crr</label>
+                    <input type="number" id="crr" value="0.005" step="0.001" class="mt-1 block w-full bg-gray-700 border-gray-600 rounded-md shadow-sm py-2 px-3 text-white focus:outline-none focus:ring-cyan-500 focus:border-cyan-500">
+                </div>
+                <div>
+                    <label for="frontalArea" class="block text-sm font-medium text-gray-300">Frontal Area (m²)</label>
+                    <input type="number" id="frontalArea" value="0.5" step="0.1" class="mt-1 block w-full bg-gray-700 border-gray-600 rounded-md shadow-sm py-2 px-3 text-white focus:outline-none focus:ring-cyan-500 focus:border-cyan-500">
+                </div>
+                <div>
+                    <label for="cd" class="block text-sm font-medium text-gray-300">Drag Coeff (Cd)</label>
+                    <input type="number" id="cd" value="0.88" step="0.01" class="mt-1 block w-full bg-gray-700 border-gray-600 rounded-md shadow-sm py-2 px-3 text-white focus:outline-none focus:ring-cyan-500 focus:border-cyan-500">
+                </div>
+            </div>
+            <div class="mt-4">
+                 <button id="uploadButton" class="w-full md:w-auto bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-4 rounded-full transition duration-300">Visualize Data</button>
+                <button id="saveRunButton" class="w-full md:w-auto bg-blue-500 hover:bg-blue-600 text-white font-bold py-2 px-4 rounded-full transition duration-300 hidden">Save Run</button>
+            </div>
+        </div>
+
+        <div id="visualizations" class="hidden">
+             <div class="grid grid-cols-1 lg:grid-cols-5 gap-8 mb-8">
+                <div class="bg-gray-800 p-6 rounded-lg shadow-lg">
+                    <h3 class="text-xl font-semibold mb-2 text-cyan-300">Avg. Wattage</h3>
+                    <p id="avgWattage" class="text-3xl font-bold text-white">-- W</p>
+                    <p class="text-gray-400">Estimated average power.</p>
+                </div>
+                 <div class="bg-gray-800 p-6 rounded-lg shadow-lg">
+                    <h3 class="text-xl font-semibold mb-2 text-cyan-300">Avg. W/kg</h3>
+                    <p id="avgWkg" class="text-3xl font-bold text-white">-- W/kg</p>
+                    <p class="text-gray-400">Power-to-weight ratio.</p>
+                </div>
+                <div class="bg-gray-800 p-6 rounded-lg shadow-lg">
+                    <h3 class="text-xl font-semibold mb-2 text-cyan-300">HR Recovery</h3>
+                    <p id="hrRecovery" class="text-3xl font-bold text-white">-- bpm/min</p>
+                    <p class="text-gray-400">Steepest 2-min drop.</p>
+                </div>
+                <div class="bg-gray-800 p-6 rounded-lg shadow-lg">
+                    <h3 class="text-xl font-semibold mb-2 text-cyan-300">Max Heart Rate</h3>
+                    <p id="maxHr" class="text-3xl font-bold text-white">-- bpm</p>
+                    <p class="text-gray-400">Peak heart rate.</p>
+                </div>
+                <div class="bg-gray-800 p-6 rounded-lg shadow-lg">
+                    <h3 class="text-xl font-semibold mb-2 text-cyan-300">Average Speed</h3>
+                    <p id="avgSpeed" class="text-3xl font-bold text-white">-- km/h</p>
+                    <p class="text-gray-400">Avg. while moving.</p>
+                </div>
+            </div>
+            
+            <div id="fitnessAssessment" class="bg-gray-800 p-6 rounded-lg shadow-lg mb-8">
+                <h2 class="text-2xl font-semibold mb-4 text-cyan-300">Fitness Assessment & Goals</h2>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-8">
+                    <div>
+                        <h3 class="text-xl font-semibold mb-2">Power Profile (W/kg)</h3>
+                        <p>Your average power-to-weight ratio is <strong id="wkgValue" class="text-cyan-400"></strong>, which is considered <strong id="fitnessLevel" class="text-cyan-400"></strong> for a 50-year-old male cyclist.</p>
+                        <div class="w-full bg-gray-700 rounded-full h-4 my-2">
+                            <div id="wkgBar" class="bg-cyan-500 h-4 rounded-full" style="width: 0%"></div>
+                        </div>
+                        <div class="text-xs flex justify-between">
+                            <span>Untrained</span>
+                            <span>Fair</span>
+                            <span>Moderate</span>
+                            <span>Good</span>
+                            <span>Excellent</span>
+                        </div>
+                        <p class="mt-2 text-sm"><strong>Goal:</strong> Aim for an average of <strong id="wkgGoal" class="text-green-400"></strong> W/kg to reach the next level.</p>
+                    </div>
+                    <div>
+                        <h3 class="text-xl font-semibold mb-2">Cardiovascular Fitness</h3>
+                        <p>Your heart rate recovery is <strong id="hrRecoveryValue" class="text-cyan-400"></strong> bpm in the first minute, which is <strong id="hrRecoveryLevel" class="text-cyan-400"></strong>.</p>
+                        <p class="mt-2 text-sm"><strong>Goal:</strong> Improve recovery through consistent training, especially interval workouts. A good goal is to increase this number by <strong class="text-green-400">5-10 bpm</strong>.</p>
+                    </div>
+                </div>
+            </div>
+
+
+            <div class="bg-gray-800 p-6 rounded-lg shadow-lg mb-8">
+                <h2 class="text-2xl font-semibold mb-4 text-cyan-300">Workout Analysis</h2>
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                    <div>
+                        <h3 class="text-xl text-center font-semibold mb-2 text-cyan-300">Workout Track</h3>
+                        <div id="map" class="rounded-lg"></div>
+                    </div>
+                    <div>
+                        <h3 class="text-xl text-center font-semibold mb-2 text-cyan-300">Wattage</h3>
+                        <canvas id="wattageChart"></canvas>
+                    </div>
+                     <div>
+                        <h3 class="text-xl text-center font-semibold mb-2 text-cyan-300">Heart Rate</h3>
+                        <canvas id="hrChart"></canvas>
+                    </div>
+                    <div>
+                        <h3 class="text-xl text-center font-semibold mb-2 text-cyan-300">Speed</h3>
+                        <canvas id="speedChart"></canvas>
+                    </div>
+                    <div class="lg:col-span-2">
+                        <h3 class="text-xl text-center font-semibold mb-2 text-cyan-300">Altitude</h3>
+                        <canvas id="altitudeChart"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-gray-800 p-6 rounded-lg shadow-lg">
+                <h2 class="text-2xl font-semibold mb-4 text-cyan-300">Shadow Runs</h2>
+                <p class="text-gray-400 mb-4">Compare your current run with a previous one to track your progress.</p>
+                <div class="flex flex-col md:flex-row items-center space-y-4 md:space-y-0 md:space-x-4">
+                    <select id="shadowRunSelect" class="w-full md:w-auto bg-gray-700 text-white p-2 rounded-lg">
+                        <option>Select a run to compare</option>
+                    </select>
+                    <button id="compareButton" class="w-full md:w-auto bg-purple-500 hover:bg-purple-600 text-white font-bold py-2 px-4 rounded-full transition duration-300">Compare Runs</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        // Firebase and Chart.js initialization
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getFirestore, collection, addDoc, getDocs, doc, getDoc } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // IMPORTANT: Replace with your web app's Firebase configuration
+        const firebaseConfig = {
+            apiKey: "YOUR_API_KEY",
+            authDomain: "YOUR_AUTH_DOMAIN",
+            projectId: "YOUR_PROJECT_ID",
+            storageBucket: "YOUR_STORAGE_BUCKET",
+            messagingSenderId: "YOUR_MESSAGING_SENDER_ID",
+            appId: "YOUR_APP_ID"
+        };
+
+        // Initialize Firebase
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+
+        let currentRunData = null;
+        let map;
+        let hrChart, speedChart, altitudeChart, wattageChart;
+
+        document.getElementById('uploadButton').addEventListener('click', () => {
+            const fileInput = document.getElementById('fileInput');
+            if (fileInput.files.length > 0) {
+                const file = fileInput.files[0];
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const tcxContent = e.target.result;
+                    currentRunData = parseTCX(tcxContent);
+                    if (currentRunData && currentRunData.times.length > 0) {
+                        document.getElementById('visualizations').classList.remove('hidden');
+                        visualizeData(currentRunData);
+                        document.getElementById('saveRunButton').classList.remove('hidden');
+                    } else {
+                        alert("Could not parse TCX file. Please check the file format.");
+                    }
+                };
+                reader.readAsText(file);
+            } else {
+                alert("Please select a TCX file first.");
+            }
+        });
+
+        document.getElementById('saveRunButton').addEventListener('click', async () => {
+            if (currentRunData) {
+                try {
+                    await addDoc(collection(db, "runs"), {
+                        timestamp: new Date(),
+                        data: currentRunData
+                    });
+                    alert("Run saved successfully!");
+                    loadShadowRuns();
+                } catch (e) {
+                    console.error("Error adding document: ", e);
+                    alert("Failed to save run.");
+                }
+            }
+        });
+
+        document.getElementById('compareButton').addEventListener('click', async () => {
+            const selectedRunId = document.getElementById('shadowRunSelect').value;
+            if (selectedRunId && currentRunData) {
+                const docRef = doc(db, "runs", selectedRunId);
+                const docSnap = await getDoc(docRef);
+
+                if (docSnap.exists()) {
+                    const shadowRunData = docSnap.data().data;
+                    shadowRunData.times = shadowRunData.times.map(t => t.toDate ? t.toDate() : new Date(t));
+                    compareRuns(currentRunData, shadowRunData);
+                } else {
+                    alert("Could not find the selected run.");
+                }
+            } else {
+                alert("Please upload a run and select a shadow run to compare.");
+            }
+        });
+
+        function parseTCX(tcxContent) {
+            const parser = new DOMParser();
+            const xmlDoc = parser.parseFromString(tcxContent, "text/xml");
+            const trackpoints = xmlDoc.getElementsByTagName('Trackpoint');
+            const data = { times: [], lats: [], lons: [], altitudes: [], distances: [], heartRates: [] };
+
+            for (let i = 0; i < trackpoints.length; i++) {
+                const timeNode = trackpoints[i].getElementsByTagName('Time')[0];
+                const latNode = trackpoints[i].querySelector('LatitudeDegrees');
+                const lonNode = trackpoints[i].querySelector('LongitudeDegrees');
+                const altNode = trackpoints[i].getElementsByTagName('AltitudeMeters')[0];
+                const distNode = trackpoints[i].getElementsByTagName('DistanceMeters')[0];
+                const hrNode = trackpoints[i].querySelector('HeartRateBpm Value');
+
+                if (timeNode && latNode && lonNode && altNode && distNode && hrNode) {
+                    data.times.push(new Date(timeNode.textContent));
+                    data.lats.push(parseFloat(latNode.textContent));
+                    data.lons.push(parseFloat(lonNode.textContent));
+                    data.altitudes.push(parseFloat(altNode.textContent));
+                    data.distances.push(parseFloat(distNode.textContent));
+                    data.heartRates.push(parseInt(hrNode.textContent));
+                }
+            }
+            return data;
+        }
+
+        function visualizeData(data) {
+            const userWeight = parseFloat(document.getElementById('userWeight').value);
+            const bikeWeight = parseFloat(document.getElementById('bikeWeight').value);
+            const crr = parseFloat(document.getElementById('crr').value);
+            const frontalArea = parseFloat(document.getElementById('frontalArea').value);
+            const cd = parseFloat(document.getElementById('cd').value);
+
+            const physicsParams = { userWeight, bikeWeight, crr, frontalArea, cd };
+
+            const speeds = calculateSpeeds(data.times, data.distances);
+            const wattages = calculateWattage(data, speeds, physicsParams);
+            const smoothedWattages = smoothData(wattages, 5); // 5-point moving average
+            
+            const movingAvgSpeeds = speeds.filter(s => s > 0);
+            const avgSpeed = movingAvgSpeeds.length > 0 ? movingAvgSpeeds.reduce((a, b) => a + b, 0) / movingAvgSpeeds.length : 0;
+            const movingAvgWatts = smoothedWattages.filter(w => w > 0);
+            const avgWattage = movingAvgWatts.length > 0 ? movingAvgWatts.reduce((a, b) => a + b, 0) / movingAvgWatts.length : 0;
+            const avgWkg = avgWattage / userWeight;
+            
+            const maxHr = Math.max(...data.heartRates);
+            const hrRecovery = calculateHeartRateRecovery(data.times, data.heartRates);
+
+            document.getElementById('avgSpeed').textContent = `${avgSpeed.toFixed(2)} km/h`;
+            document.getElementById('maxHr').textContent = `${maxHr} bpm`;
+            document.getElementById('hrRecovery').textContent = `${hrRecovery.toFixed(2)} bpm/min`;
+            document.getElementById('avgWattage').textContent = `${avgWattage.toFixed(0)} W`;
+            document.getElementById('avgWkg').textContent = `${avgWkg.toFixed(2)} W/kg`;
+
+            updateFitnessAssessment(avgWkg, hrRecovery);
+
+            if (!map) {
+                map = L.map('map');
+                L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+                }).addTo(map);
+            } else {
+                map.eachLayer(layer => { if (layer instanceof L.Polyline) { map.removeLayer(layer); } });
+            }
+            
+            const latlngs = data.lats.map((lat, i) => [lat, data.lons[i]]);
+            if (latlngs.length > 0) {
+                map.setView(latlngs[0], 13);
+                L.polyline(latlngs, {color: 'cyan'}).addTo(map);
+            }
+            setTimeout(() => map.invalidateSize(), 100);
+
+            const chartOptions = {
+                scales: { x: { ticks: { color: '#9CA3AF' }, grid: { color: '#374151' } }, y: { ticks: { color: '#9CA3AF' }, grid: { color: '#374151' } } },
+                plugins: { legend: { labels: { color: '#E5E7EB' } } }
+            };
+
+            if (hrChart) hrChart.destroy();
+            hrChart = new Chart(document.getElementById('hrChart'), { type: 'line', data: { labels: data.times.map(t => t.toLocaleTimeString()), datasets: [{ label: 'Heart Rate (bpm)', data: data.heartRates, borderColor: '#FF6384', borderWidth: 2, pointRadius: 0, fill: false }] }, options: chartOptions });
+
+            if (speedChart) speedChart.destroy();
+            speedChart = new Chart(document.getElementById('speedChart'), { type: 'line', data: { labels: data.times.map(t => t.toLocaleTimeString()), datasets: [{ label: 'Speed (km/h)', data: speeds, borderColor: '#36A2EB', borderWidth: 2, pointRadius: 0, fill: false }] }, options: chartOptions });
+
+            if (altitudeChart) altitudeChart.destroy();
+            altitudeChart = new Chart(document.getElementById('altitudeChart'), { type: 'line', data: { labels: data.times.map(t => t.toLocaleTimeString()), datasets: [{ label: 'Altitude (m)', data: data.altitudes, borderColor: '#4BC0C0', borderWidth: 2, pointRadius: 0, fill: false }] }, options: chartOptions });
+
+            if (wattageChart) wattageChart.destroy();
+            wattageChart = new Chart(document.getElementById('wattageChart'), { type: 'line', data: { labels: data.times.map(t => t.toLocaleTimeString()), datasets: [{ label: 'Wattage (W)', data: smoothedWattages, borderColor: '#FFCE56', borderWidth: 2, pointRadius: 0, fill: false }] }, options: chartOptions });
+        }
+
+        function calculateSpeeds(times, distances) {
+            const speeds = [0];
+            for (let i = 1; i < times.length; i++) {
+                const timeDiff = (times[i] - times[i-1]) / 1000;
+                let distDiff = distances[i] - distances[i-1];
+                if (distDiff < 0) distDiff = 0;
+                let speedKph = 0;
+                if (timeDiff > 0) {
+                    speedKph = (distDiff / timeDiff) * 3.6;
+                }
+                speeds.push(speedKph >= 0 && speedKph <= 70 ? speedKph : (speeds[i-1] || 0));
+            }
+            return speeds;
+        }
+
+        function calculateWattage(data, speeds, params) {
+            const wattages = [0];
+            const totalMass = params.userWeight + params.bikeWeight;
+            const g = 9.81;
+            const airDensity = 1.225;
+
+            for (let i = 1; i < data.times.length; i++) {
+                const v = speeds[i] / 3.6;
+                const v_prev = speeds[i-1] / 3.6;
+                const timeDiff = (data.times[i] - data.times[i-1]) / 1000;
+                
+                const p_rolling = params.crr * totalMass * g * v;
+                const p_aero = 0.5 * airDensity * params.frontalArea * params.cd * Math.pow(v, 3);
+                
+                let p_gravity = 0;
+                if(timeDiff > 0) {
+                    const altDiff = data.altitudes[i] - data.altitudes[i-1];
+                    p_gravity = (altDiff / timeDiff) * totalMass * g;
+                }
+
+                let p_accel = 0;
+                if(timeDiff > 0) {
+                    const acceleration = (v - v_prev) / timeDiff;
+                    p_accel = totalMass * acceleration * v;
+                }
+
+                const totalPower = p_rolling + p_aero + (p_gravity > 0 ? p_gravity : 0) + (p_accel > 0 ? p_accel : 0);
+                wattages.push(totalPower > 0 ? totalPower : 0);
+            }
+            return wattages;
+        }
+
+        function smoothData(data, windowSize) {
+            const smoothed = [];
+            for (let i = 0; i < data.length; i++) {
+                const start = Math.max(0, i - Math.floor(windowSize / 2));
+                const end = Math.min(data.length, i + Math.ceil(windowSize / 2));
+                const window = data.slice(start, end);
+                const avg = window.reduce((a, b) => a + b, 0) / window.length;
+                smoothed.push(avg);
+            }
+            return smoothed;
+        }
+
+        function calculateHeartRateRecovery(times, heartRates) {
+            let maxSlope = 0;
+            const twoMinutes = 120 * 1000;
+
+            for (let i = 0; i < times.length; i++) {
+                const windowEnd = times[i].getTime() + twoMinutes;
+                let j = i;
+                while(j < times.length && times[j].getTime() <= windowEnd) { j++; }
+                j--;
+
+                if (j > i) {
+                    const timeDiff = (times[j] - times[i]) / 60000;
+                    const hrDiff = heartRates[j] - heartRates[i];
+                    if (timeDiff > 0) {
+                        const slope = hrDiff / timeDiff;
+                        if (slope < maxSlope) { maxSlope = slope; }
+                    }
+                }
+            }
+            return Math.abs(maxSlope);
+        }
+        
+        function updateFitnessAssessment(wkg, hrRecovery) {
+            const wkgLevels = [
+                { level: 'Untrained', min: 0, max: 1.9, goal: 2.0 },
+                { level: 'Fair', min: 1.9, max: 2.4, goal: 2.5 },
+                { level: 'Moderate', min: 2.4, max: 3.0, goal: 3.1 },
+                { level: 'Good', min: 3.0, max: 3.6, goal: 3.7 },
+                { level: 'Excellent', min: 3.6, max: 4.2, goal: 4.3 },
+                { level: 'Exceptional', min: 4.2, max: Infinity, goal: null }
+            ];
+
+            const hrRecoveryLevels = [
+                { level: 'Excellent', min: 50, max: Infinity },
+                { level: 'Good', min: 40, max: 50 },
+                { level: 'Fair', min: 30, max: 40 },
+                { level: 'Poor', min: 0, max: 30 }
+            ];
+
+            const wkgCategory = wkgLevels.find(l => wkg >= l.min && wkg < l.max);
+            const hrRecoveryCategory = hrRecoveryLevels.find(l => hrRecovery >= l.min && hrRecovery < l.max);
+
+            document.getElementById('wkgValue').textContent = `${wkg.toFixed(2)} W/kg`;
+            document.getElementById('fitnessLevel').textContent = wkgCategory.level;
+            document.getElementById('wkgGoal').textContent = wkgCategory.goal ? `${wkgCategory.goal.toFixed(2)} W/kg` : 'Maintain';
+            
+            const wkgPercentage = (wkg / 5.0) * 100; // Assuming 5.0 W/kg is a high-end goal
+            document.getElementById('wkgBar').style.width = `${Math.min(wkgPercentage, 100)}%`;
+
+            document.getElementById('hrRecoveryValue').textContent = `${hrRecovery.toFixed(0)}`;
+            document.getElementById('hrRecoveryLevel').textContent = hrRecoveryCategory.level;
+        }
+
+        async function loadShadowRuns() {
+            const select = document.getElementById('shadowRunSelect');
+            select.innerHTML = '<option value="">Select a run to compare</option>';
+            try {
+                const querySnapshot = await getDocs(collection(db, "runs"));
+                querySnapshot.forEach((doc) => {
+                    const option = document.createElement('option');
+                    option.value = doc.id;
+                    option.textContent = new Date(doc.data().timestamp.seconds * 1000).toLocaleString();
+                    select.appendChild(option);
+                });
+            } catch(e) { console.error("Error loading shadow runs:", e); }
+        }
+
+        function compareRuns(currentRun, shadowRun) {
+            visualizeData(currentRun); 
+
+            const userWeight = parseFloat(document.getElementById('userWeight').value);
+            const bikeWeight = parseFloat(document.getElementById('bikeWeight').value);
+            const crr = parseFloat(document.getElementById('crr').value);
+            const frontalArea = parseFloat(document.getElementById('frontalArea').value);
+            const cd = parseFloat(document.getElementById('cd').value);
+            const physicsParams = { userWeight, bikeWeight, crr, frontalArea, cd };
+
+            const shadowSpeeds = calculateSpeeds(shadowRun.times, shadowRun.distances);
+            const shadowWattages = calculateWattage(shadowRun, shadowSpeeds, physicsParams);
+            const smoothedShadowWattages = smoothData(shadowWattages, 5);
+
+            const commonOptions = { borderWidth: 2, borderDash: [5, 5], pointRadius: 0, fill: false };
+            hrChart.data.datasets.push({ label: 'Shadow HR (bpm)', data: shadowRun.heartRates, borderColor: 'rgba(255, 206, 86, 0.7)', ...commonOptions });
+            hrChart.update();
+
+            speedChart.data.datasets.push({ label: 'Shadow Speed (km/h)', data: shadowSpeeds, borderColor: 'rgba(153, 102, 255, 0.7)', ...commonOptions });
+            speedChart.update();
+            
+            altitudeChart.data.datasets.push({ label: 'Shadow Altitude (m)', data: shadowRun.altitudes, borderColor: 'rgba(255, 159, 64, 0.7)', ...commonOptions });
+            altitudeChart.update();
+
+            wattageChart.data.datasets.push({ label: 'Shadow Wattage (W)', data: smoothedShadowWattages, borderColor: 'rgba(75, 192, 192, 0.7)', ...commonOptions });
+            wattageChart.update();
+
+            const shadowLatLngs = shadowRun.lats.map((lat, i) => [lat, shadowRun.lons[i]]);
+            L.polyline(shadowLatLngs, {color: 'purple', dashArray: '5, 10'}).addTo(map);
+        }
+
+        loadShadowRuns();
+    </script>
+</body>
+</html>
